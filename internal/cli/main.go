@@ -67,6 +67,7 @@ func Main(version string) {
 	lockTimeoutPtr := flag.Uint("lock-timeout", 15, "")
 	pathPtr := flag.String("path", "", "")
 	databasePtr := flag.String("database", "", "")
+	databaseEnvPtr := flag.String("database-env", "", "")
 	sourcePtr := flag.String("source", "", "")
 
 	flag.Usage = func() {
@@ -78,6 +79,7 @@ Options:
   -source          Location of the migrations (driver://url)
   -path            Shorthand for -source=file://path
   -database        Run migrations against this database (driver://url)
+  -database-env    Read the database URL from the named environment variable
   -prefetch N      Number of migrations to load in advance before executing (default 10)
   -lock-timeout N  Allow N seconds to acquire database lock (default 15)
   -verbose         Print verbose logging
@@ -112,6 +114,17 @@ Database drivers: `+strings.Join(database.List(), ", ")+"\n", createUsage, gotoU
 	if *helpPtr {
 		flag.Usage()
 		os.Exit(0)
+	}
+
+	// resolve the database URL without passing it in process arguments
+	if *databaseEnvPtr != "" {
+		if *databasePtr != "" {
+			log.fatal("error: -database and -database-env are mutually exclusive")
+		}
+		*databasePtr = os.Getenv(*databaseEnvPtr)
+		if *databasePtr == "" {
+			log.fatal(fmt.Sprintf("error: environment variable %q is not set or is empty", *databaseEnvPtr))
+		}
 	}
 
 	// translate -path into -source if given
@@ -210,8 +223,8 @@ Database drivers: `+strings.Join(database.List(), ", ")+"\n", createUsage, gotoU
 			log.fatal("error: please specify version argument V")
 		}
 
-		v, err := strconv.ParseUint(gotoSet.Arg(0), 10, 64)
-		if err != nil {
+		v, err := strconv.Atoi(gotoSet.Arg(0))
+		if err != nil || v < 0 {
 			log.fatal("error: can't read version argument V")
 		}
 
@@ -238,11 +251,11 @@ Database drivers: `+strings.Join(database.List(), ", ")+"\n", createUsage, gotoU
 
 		limit := -1
 		if upSet.NArg() > 0 {
-			n, err := strconv.ParseUint(upSet.Arg(0), 10, 64)
-			if err != nil {
+			n, err := strconv.Atoi(upSet.Arg(0))
+			if err != nil || n < 0 {
 				log.fatal("error: can't read limit argument N")
 			}
-			limit = int(n)
+			limit = n
 		}
 
 		if err := upCmd(migrater, limit); err != nil {
@@ -345,7 +358,7 @@ Database drivers: `+strings.Join(database.List(), ", ")+"\n", createUsage, gotoU
 			log.fatal("error: please specify version argument V")
 		}
 
-		v, err := strconv.ParseInt(forceSet.Arg(0), 10, 64)
+		v, err := strconv.Atoi(forceSet.Arg(0))
 		if err != nil {
 			log.fatal("error: can't read version argument V")
 		}
@@ -354,7 +367,7 @@ Database drivers: `+strings.Join(database.List(), ", ")+"\n", createUsage, gotoU
 			log.fatal("error: argument V must be >= -1")
 		}
 
-		if err := forceCmd(migrater, int(v)); err != nil {
+		if err := forceCmd(migrater, v); err != nil {
 			log.fatalErr(err)
 		}
 
